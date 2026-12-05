@@ -6,7 +6,23 @@ use App\Enum\UserRole;
 ${basename(__FILE__, '.php')} = function () {
     if ($this->isAuthenticated() && $this->paramsExists(['name', 'email', 'contact'])) {
 
-        $existingUser = $this->userService->getUserByEmail(strtolower(trim($this->data['email'])));
+        // Only a chief warden (super admin) can create wardens.
+        if (!UserRole::isSuperAdmin($this->getRole())) {
+            return $this->response([
+                'message' => 'Only chief wardens can create wardens',
+                'status' => false
+            ], 403);
+        }
+
+        $email = strtolower(trim((string) $this->data['email']));
+        if ($email === '' || !filterEmail($email)) {
+            return $this->response([
+                'message' => 'Invalid email address',
+                'status' => false
+            ], 400);
+        }
+
+        $existingUser = $this->userService->getUserByEmail($email);
         if ($existingUser) {
             return $this->response([
                 'message' => 'Warden with email already exists',
@@ -14,20 +30,16 @@ ${basename(__FILE__, '.php')} = function () {
             ], 409);
         }
 
-        // UserRole::isSuperAdmin($this->getRole()
-        // user must be authenticated
-        // super admin is the only one who can create wardens
-        // Gender of super admin will be assigned to warden
-        $superAdmin = $this->getAttribute('user');
+        // Gender-based inheritance: the warden always takes the chief warden's gender.
+        $superAdmin = $this->getUser();
 
         $warden = [
             'name' => $this->data['name'],
-            'email' => $this->data['email'],
+            'email' => $email,
             'contact' => $this->data['contact'],
             'role' => UserRole::ADMIN, // warden
-            'gender' => $superAdmin->getGender() // Gender of super admin
+            'gender' => $superAdmin->getGender()
         ];
-
 
         $user = $this->userService->createUser($warden);
 

@@ -9,7 +9,8 @@ ${basename(__FILE__, '.php')} = function () {
     $required = ['name', 'email', 'roll_no', 'year', 'room_no', 'hostel_no', 'contact', 'parent_no', 'program', 'academic_year'];
     if ($this->isAuthenticated() && $this->paramsExists($required) && UserRole::isAdministrator($this->getRole())) {
 
-        $gender = $this->getAttribute('user')->getGender();
+        // Gender-based inheritance: the student always takes the creating administrator's gender.
+        $gender = $this->getUser()->getGender();
         $email = strtolower(trim((string) ($this->data['email'] ?? '')));
         if ($email === '' || !filterEmail($email)) {
             return $this->response([
@@ -30,6 +31,20 @@ ${basename(__FILE__, '.php')} = function () {
         $hostel = $this->academicService->getHostelById((int) $this->data['hostel_no']);
         $program = $this->academicService->getProgramById((int) $this->data['program']);
         $academicYear = $this->academicService->getAcademicYearById((int) $this->data['academic_year']);
+
+        if (!$this->isOwnGenderHostel($hostel)) {
+            return $this->response([
+                'message' => 'Select a hostel of your own gender',
+                'status' => false
+            ], 400);
+        }
+
+        if ($program === null) {
+            return $this->response([
+                'message' => 'Invalid program',
+                'status' => false
+            ], 400);
+        }
 
         if ($academicYear === null) {
             return $this->response([

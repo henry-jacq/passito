@@ -9,6 +9,11 @@ ${basename(__FILE__, '.php')} = function () {
         if (UserRole::isAdministrator($this->getRole())) {
             $outpass = $this->outpassService->getOutpassById($this->data['id']);
 
+            // Attachments are student documents: only visible to administrators of the student's gender.
+            if ($outpass instanceof OutpassRequest && !$this->isSameGender($outpass->getStudent()?->getUser())) {
+                return $this->genderForbidden();
+            }
+
             if ($outpass instanceof OutpassRequest && !empty($outpass->getAttachments())) {
                 $admin = $this->getAttribute('user');
                 $attachments = $outpass->getAttachments();

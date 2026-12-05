@@ -4,6 +4,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const STEPS = [1, 2, 3, 4];
     const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+    // Gender-based inheritance: wardens belong to the chief warden of their gender,
+    // and each hostel type belongs to one gender.
+    const HOSTEL_TYPE_GENDER = { gents: 'male', ladies: 'female' };
+    const GENDER_LABEL = { male: 'Male', female: 'Female' };
+
     const ADMIN_FIELDS = { name: 'name', email: 'email', phone: 'phone number', password: 'password', gender: 'gender' };
     const WARDEN_FIELDS = { name: 'name', email: 'email', phone: 'phone number', gender: 'gender' };
     const HOSTEL_FIELDS = { name: 'name', category: 'category', type: 'hostel type', assigned_warden: 'assigned warden' };
@@ -344,14 +349,16 @@ document.addEventListener('DOMContentLoaded', () => {
         return { data, errors };
     }
 
-    function collectWardens(adminEmails = null) {
+    function collectWardens(admins = null) {
         if (state.wardensSkipped) {
             return { data: [], errors: [] };
         }
 
         const rows = collectRows(dom.wardenList, 'warden-row', Object.keys(WARDEN_FIELDS));
         const errors = [];
-        const chiefEmails = new Set((adminEmails ?? collectAdmins().data.map((a) => a.email)).map((e) => e.toLowerCase()));
+        const chiefs = admins ?? collectAdmins().data;
+        const chiefEmails = new Set(chiefs.map((a) => a.email.toLowerCase()));
+        const chiefGenders = new Set(chiefs.map((a) => a.gender).filter(Boolean));
 
         rows.forEach(({ number, data }) => {
             const label = `Warden ${number}`;
@@ -359,6 +366,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (missing) errors.push(missing);
             if (data.email && !EMAIL_PATTERN.test(data.email)) {
                 errors.push(`${label}: email address is not valid.`);
+            }
+            if (data.gender && !chiefGenders.has(data.gender)) {
+                errors.push(`${label}: is ${data.gender}, but there is no ${data.gender} chief warden. Add one in step 1 or change the gender.`);
             }
             if (data.email && chiefEmails.has(data.email.toLowerCase())) {
                 errors.push(`${label}: email ${data.email} is already used by a chief warden.`);
@@ -378,15 +388,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const rows = collectRows(dom.hostelList, 'hostel-row', Object.keys(HOSTEL_FIELDS));
         const errors = [];
-        const wardenEmails = new Set(wardens.map((w) => w.email.toLowerCase()));
+        const wardenGenders = new Map(wardens.map((w) => [w.email.toLowerCase(), w.gender]));
         const seenNames = new Map();
 
         rows.forEach(({ number, data }) => {
             const label = `Hostel ${number}`;
             const missing = missingFieldsError(label, data, HOSTEL_FIELDS);
             if (missing) errors.push(missing);
-            if (data.assigned_warden && !wardenEmails.has(data.assigned_warden.toLowerCase())) {
+            const wardenGender = data.assigned_warden ? wardenGenders.get(data.assigned_warden.toLowerCase()) : undefined;
+            if (data.assigned_warden && wardenGender === undefined) {
                 errors.push(`${label}: the assigned warden no longer exists. Please choose another.`);
+            } else if (data.type && wardenGender && HOSTEL_TYPE_GENDER[data.type] !== wardenGender) {
+                errors.push(`${label}: a ${data.type} hostel needs a ${HOSTEL_TYPE_GENDER[data.type]} warden.`);
             }
 
             const nameKey = data.name.toLowerCase();
@@ -411,7 +424,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const institution = collectInstitution();
         if (institution.errors.length) return { step: 2, errors: institution.errors };
 
-        const wardens = collectWardens(admins.data.map((a) => a.email));
+        const wardens = collectWardens(admins.data);
         if (wardens.errors.length) return { step: 3, errors: wardens.errors };
 
         const hostels = skipHostels ? { data: [], errors: [] } : collectHostels(wardens.data);
@@ -568,7 +581,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const options = available.map((warden) => {
                 const option = document.createElement('option');
                 option.value = warden.email;
-                option.textContent = warden.name ? `${warden.name} (${warden.email})` : warden.email;
+                const who = warden.name ? `${warden.name} (${warden.email})` : warden.email;
+                option.textContent = GENDER_LABEL[warden.gender] ? `${who}, ${GENDER_LABEL[warden.gender]}` : who;
                 return option;
             });
 

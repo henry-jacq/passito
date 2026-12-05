@@ -75,7 +75,8 @@ class UserService
     {
         $user = $this->em->getRepository(User::class)->find($wardenId);
 
-        if ($user) {
+        // Only warden accounts may be removed here, never students or chief wardens.
+        if ($user && $user->getRole() === UserRole::ADMIN) {
             $assignments = $this->em->getRepository(WardenAssignment::class)->findBy([
                 'assignedTo' => $user
             ]);
@@ -101,7 +102,7 @@ class UserService
     public function updateWarden(int $wardenId, array $data): User|bool
     {
         $warden = $this->em->getRepository(User::class)->find($wardenId);
-        if (!$warden) {
+        if (!$warden || $warden->getRole() !== UserRole::ADMIN) {
             return false;
         }
 

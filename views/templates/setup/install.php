@@ -71,7 +71,7 @@
                     <!-- Step 1: Create Chief Wardens -->
                     <div id="step1" class="hidden w-full p-2 space-y-4">
                         <h2 class="text-2xl font-medium text-gray-800 md:text-3xl">1. Create Chief Warden(s)</h2>
-                        <p class="text-sm text-gray-500">Add one or more chief wardens to lead the system. This is the only required step.</p>
+                        <p class="text-sm text-gray-500">Add one or more chief wardens to lead the system. This is the only required step. Data is separated by gender: each chief warden manages the wardens, hostels and students of their own gender, so add one for every gender you need.</p>
                         <form onsubmit="submitSuperAdmins(); return false;" class="w-full space-y-6" novalidate>
                             <input type="hidden" name="<?= $this->csrfFieldName() ?>" value="<?= $this->csrfToken() ?>">
                             <div id="super-admin-list" class="space-y-6"></div>
@@ -123,7 +123,7 @@
                     <!-- Step 3: Create Wardens -->
                     <div id="step3" class="hidden w-full p-2 space-y-4">
                         <h2 class="text-2xl font-medium text-gray-800 md:text-3xl">3. Create Wardens</h2>
-                        <p class="text-sm text-gray-500">Add one or more wardens who will manage hostels. This step is optional. Leave the form blank or skip it to add wardens later.</p>
+                        <p class="text-sm text-gray-500">Add one or more wardens who will manage hostels. Each warden must have the same gender as one of the chief wardens. This step is optional. Leave the form blank or skip it to add wardens later.</p>
                         <form onsubmit="submitWardens(); return false;" class="w-full space-y-6" novalidate>
                             <input type="hidden" name="<?= $this->csrfFieldName() ?>" value="<?= $this->csrfToken() ?>">
                             <div id="warden-list" class="space-y-6"></div>
@@ -146,7 +146,7 @@
                     <!-- Step 4: Create Hostels -->
                     <div id="step4" class="hidden w-full p-2 space-y-4">
                         <h2 class="text-2xl font-medium text-gray-800 md:text-3xl">4. Create Hostels</h2>
-                        <p class="text-sm text-gray-500">Add hostels and assign wardens. This step is optional.</p>
+                        <p class="text-sm text-gray-500">Add hostels and assign wardens. Gents hostels need a male warden and ladies hostels need a female warden. This step is optional.</p>
                         <div id="hostel-no-wardens" class="hidden p-4 text-sm border-l-4 rounded-md text-amber-800 border-amber-400 bg-amber-50">
                             Every hostel needs an assigned warden, and no wardens were added in step 3.
                             You can <button type="button" onclick="goToWardens()" class="font-medium underline hover:text-amber-900">go back and add wardens</button>,

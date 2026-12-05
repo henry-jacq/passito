@@ -306,6 +306,10 @@ class ReportService
                 if (!$user instanceof User || !UserRole::isAdmin($user->getRole()->value)) {
                     return false;
                 }
+                // Gender-based separation: a report only goes to wardens of its own gender.
+                if ($user->getGender() !== $report->getGender()) {
+                    return false;
+                }
                 $report->addRecipient($user);
             }
         }
@@ -483,6 +487,11 @@ class ReportService
 
             $role = $recipient->getRole()->value;
             if (!UserRole::isAdmin($role)) {
+                continue;
+            }
+
+            // Skip recipients of the other gender (e.g. saved before gender checks existed).
+            if ($recipient->getGender() !== $config->getGender()) {
                 continue;
             }
 

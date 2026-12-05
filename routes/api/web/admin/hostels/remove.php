@@ -14,6 +14,10 @@ ${basename(__FILE__, '.php')} = function () {
                 ], 404);
             }
 
+            if (!$this->isOwnGenderHostel($hostel)) {
+                return $this->genderForbidden('You can only manage hostels of your own gender.');
+            }
+
             if ($this->academicService->hostelHasStudents($hostel)) {
                 return $this->response([
                     'message' => 'Cannot delete hostel while students are assigned to it.',

@@ -26,6 +26,10 @@ ${basename(__FILE__, '.php')} = function () {
             ], 404);
         }
 
+        if (!$this->isOwnGender($template->getGender())) {
+            return $this->genderForbidden('You can only manage outpass templates of your own gender.');
+        }
+
         if ($template->getIsSystemTemplate()) {
             return $this->response([
                 'message' => 'System templates cannot be deleted.',

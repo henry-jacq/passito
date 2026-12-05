@@ -18,4 +18,18 @@ enum HostelType: string {
     public static function isValidHostelType(string $type): bool {
         return in_array($type, [self::GENTS->value, self::LADIES->value]);
     }
+
+    /**
+     * The hostel type that belongs to a gender (gents for male, ladies for female).
+     */
+    public static function forGender(Gender $gender): self {
+        return $gender === Gender::MALE ? self::GENTS : self::LADIES;
+    }
+
+    /**
+     * The gender whose students and wardens this hostel type belongs to.
+     */
+    public function gender(): Gender {
+        return $this === self::GENTS ? Gender::MALE : Gender::FEMALE;
+    }
 }

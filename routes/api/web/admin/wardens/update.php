@@ -11,6 +11,18 @@ ${basename(__FILE__, '.php')} = function () {
             ], 401);
         }
 
+        $target = $this->userService->getUserById((int)$this->data['warden_id']);
+        if (!$target || $target->getRole() !== UserRole::ADMIN) {
+            return $this->response([
+                'message' => 'Warden not found',
+                'status' => false
+            ], 404);
+        }
+
+        if (!$this->isSameGender($target)) {
+            return $this->genderForbidden();
+        }
+
         $warden = $this->userService->updateWarden((int)$this->data['warden_id'], [
             'name' => $this->data['name'],
             'email' => $this->data['email'],

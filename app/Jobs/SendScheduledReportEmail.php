@@ -52,7 +52,11 @@ class SendScheduledReportEmail implements JobInterface
                 }
 
                 $user = $this->em->getRepository(User::class)->find($recipientId);
-                if ($user instanceof User && filter_var($user->getEmail(), FILTER_VALIDATE_EMAIL)) {
+                // Gender-based separation: never email a report to someone of the other gender,
+                // even if a queued payload still lists them.
+                if ($user instanceof User
+                    && $user->getGender() === $config->getGender()
+                    && filter_var($user->getEmail(), FILTER_VALIDATE_EMAIL)) {
                     $recipients[] = $user;
                 }
             }

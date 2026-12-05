@@ -19,6 +19,10 @@ ${basename(__FILE__, '.php')} = function () {
             ], 404);
         }
 
+        if (!$this->isOwnGenderHostel($hostel)) {
+            return $this->genderForbidden('You can only manage hostels of your own gender.');
+        }
+
         $updated = $this->academicService->updateHostel((int)$this->data['hostel_id'], [
             'hostel_name' => $this->data['hostel_name'],
             'category' => $this->data['category'],

@@ -21,6 +21,10 @@ ${basename(__FILE__, '.php')} = function () {
             ], 404);
         }
 
+        if (!$this->isOwnGender($report->getGender())) {
+            return $this->genderForbidden('You can only manage reports of your own gender.');
+        }
+
         // filter out super admins from recipients for response
         $recipients = $report->getRecipients()
             ->filter(fn($user) => !UserRole::isSuperAdmin($user->getRole()->value))

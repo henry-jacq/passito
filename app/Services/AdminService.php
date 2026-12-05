@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Core\Session;
 use App\Entity\Hostel;
 use App\Enum\UserRole;
+use App\Enum\HostelType;
 use App\Entity\Student;
 use App\Core\JobDispatcher;
 use App\Enum\OutpassStatus;
@@ -73,6 +74,20 @@ class AdminService
             return false; // Invalid warden
         }
 
+        // Gender-based separation: only a chief warden of the warden's gender may
+        // assign them, and only to hostels of that gender.
+        if ($admin->getGender() !== $warden->getGender()) {
+            return false;
+        }
+
+        $expectedType = HostelType::forGender($warden->getGender());
+        foreach ($assignmentData as $hostelId) {
+            $hostel = $this->em->getRepository(Hostel::class)->find((int) $hostelId);
+            if (!$hostel instanceof Hostel || $hostel->getHostelType() !== $expectedType) {
+                return false;
+            }
+        }
+
         foreach ($assignmentData as $hostelId) {
             $assignment = new WardenAssignment();
             $assignment->setAssignedTo($warden);
@@ -112,6 +127,11 @@ class AdminService
             ];
         }
         return $views;
+    }
+
+    public function getAssignmentById(int $assignmentId): ?WardenAssignment
+    {
+        return $this->em->getRepository(WardenAssignment::class)->find($assignmentId);
     }
 
     public function removeAssignment(int $assignmentId): bool
@@ -322,29 +342,16 @@ class AdminService
                     continue;
                 }
 
-                $user = $this->userService->createUser([
-                    'name' => $name,
-                    'email' => $email,
-                    'gender' => $adminUser->getGender(),
-                    'contact' => $row['student_no'] ?? null,
-                ]);
-
-                if (!$user instanceof User) {
-                    $invalidUsers[] = "Row $rowNumber ($name): User creation failed";
-                    continue;
-                }
-
-                $program = $this->academicService->getProgramByShortCode(trim($row['program'])) ?? null;
-
-                if (!$program instanceof InstitutionProgram) {
-                    $invalidUsers[] = "Row $rowNumber ($name): Program entity is null or invalid";
-                    continue;
-                }
-
                 $hostel = $this->academicService->getHostelByName($row['hostel_name']);
 
                 if (!$hostel instanceof Hostel) {
                     $invalidUsers[] = "Row $rowNumber ($name): Invalid hostel name '{$row['hostel_name']}'";
+                    continue;
+                }
+
+                // Gender-based separation: students can only be placed in hostels of the importer's gender.
+                if ($hostel->getHostelType() !== HostelType::forGender($adminUser->getGender())) {
+                    $invalidUsers[] = "Row $rowNumber ($name): Hostel '{$row['hostel_name']}' belongs to the other gender";
                     continue;
                 }
 
@@ -357,6 +364,26 @@ class AdminService
                 $academicYear = $this->academicService->getAcademicYearByLabel($academicYearLabel);
                 if (!$academicYear instanceof AcademicYear) {
                     $invalidUsers[] = "Row $rowNumber ($name): Invalid academic year '$academicYearLabel'";
+                    continue;
+                }
+
+                $year = (int)($row['year'] ?? 1);
+                if ($year < 1 || $year > $program->getDuration()) {
+                    $invalidUsers[] = "Row $rowNumber ($name): Invalid year '$year' for program '$programName'";
+                    continue;
+                }
+
+                // Create the account only after every check passed, so skipped rows leave nothing behind.
+                // Gender-based inheritance: the student takes the importing administrator's gender.
+                $user = $this->userService->createUser([
+                    'name' => $name,
+                    'email' => $email,
+                    'gender' => $adminUser->getGender(),
+                    'contact' => $row['student_no'] ?? null,
+                ]);
+
+                if (!$user instanceof User) {
+                    $invalidUsers[] = "Row $rowNumber ($name): User creation failed";
                     continue;
                 }
 

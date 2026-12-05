@@ -183,7 +183,15 @@ class AdminController extends BaseController
         $userData = $request->getAttribute('user');
         $outpassId = $request->getAttribute('outpass_id');
         $outpass = $this->outpassService->getOutpassById($outpassId);
-        
+
+        if (!$outpass) {
+            return parent::renderErrorPage($response, ['code' => 404, 'message' => 'Outpass not found']);
+        }
+
+        if ($outpass->getStudent()?->getUser()?->getGender() !== $userData->getGender()) {
+            return parent::renderErrorPage($response, ['code' => 403, 'message' => 'Unauthorized access']);
+        }
+
         $args = [
             'title' => 'Outpass Details',
             'user' => $userData,

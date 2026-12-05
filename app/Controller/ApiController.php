@@ -6,6 +6,9 @@ use Closure;
 use App\Core\View;
 use App\Core\Config;
 use App\Entity\User;
+use App\Entity\Hostel;
+use App\Enum\Gender;
+use App\Enum\HostelType;
 use App\Core\Session;
 use App\Core\Storage;
 use App\Core\JobDispatcher;
@@ -413,6 +416,53 @@ class ApiController
     public function getUser(): ?User
     {
         return $this->getAttribute('user');
+    }
+
+    /**
+     * Gender-based separation: an administrator may only act on records that
+     * belong to their own gender. Returns false when there is no actor or target.
+     */
+    public function isSameGender(?User $target): bool
+    {
+        return $target instanceof User && $this->isOwnGender($target->getGender());
+    }
+
+    /**
+     * Whether a gender-scoped record (template, report config, ...) belongs to the actor's gender.
+     */
+    public function isOwnGender(?Gender $gender): bool
+    {
+        $actor = $this->getUser();
+        if (!$actor instanceof User || !$gender instanceof Gender) {
+            return false;
+        }
+
+        return $actor->getGender() === $gender;
+    }
+
+    /**
+     * Whether a hostel belongs to the acting administrator's gender
+     * (gents hostels for male administrators, ladies hostels for female ones).
+     */
+    public function isOwnGenderHostel(?Hostel $hostel): bool
+    {
+        $actor = $this->getUser();
+        if (!$actor instanceof User || !$hostel instanceof Hostel) {
+            return false;
+        }
+
+        return $hostel->getHostelType() === HostelType::forGender($actor->getGender());
+    }
+
+    /**
+     * Standard response for records outside the actor's gender.
+     */
+    public function genderForbidden(string $message = 'You can only manage records of your own gender.')
+    {
+        return $this->response([
+            'message' => $message,
+            'status' => false,
+        ], 403);
     }
 
     /**

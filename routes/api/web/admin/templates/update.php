@@ -15,6 +15,15 @@ ${basename(__FILE__, '.php')} = function () {
             return $this->response(['status' => false, 'message' => 'Template details are required.'], 400);
         }
 
+        $template = $this->outpassService->getTemplateById($templateId);
+        if (!$template) {
+            return $this->response(['status' => false, 'message' => 'Template not found.'], 404);
+        }
+
+        if (!$this->isOwnGender($template->getGender())) {
+            return $this->genderForbidden('You can only manage outpass templates of your own gender.');
+        }
+
         $defaultFields = [
             ['name' => 'From Date', 'type' => 'date', 'required' => true, 'system' => true],
             ['name' => 'From Time', 'type' => 'time', 'required' => true, 'system' => true],

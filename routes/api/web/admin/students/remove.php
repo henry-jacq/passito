@@ -17,6 +17,10 @@ ${basename(__FILE__, '.php')} = function () {
         }
 
         $user = $student->getUser();
+        if (!$this->isSameGender($user)) {
+            return $this->genderForbidden();
+        }
+
         $userId = $user?->getId();
         $userEmail = $user?->getEmail();
         $userName = $user?->getName();

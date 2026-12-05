@@ -14,9 +14,28 @@ ${basename(__FILE__, '.php')} = function () {
         $program = $this->academicService->getProgramById((int) $this->data['program']);
         $academicYear = $this->academicService->getAcademicYearById((int) $this->data['academic_year']);
 
+        $existing = $this->userService->getStudentById((int) $this->data['student_id']);
+        if (!$existing) {
+            return $this->response([
+                'message' => 'Student not found',
+                'status' => false
+            ], 404);
+        }
+
+        if (!$this->isSameGender($existing->getUser())) {
+            return $this->genderForbidden();
+        }
+
         if ($hostel === null) {
             return $this->response([
                 'message' => 'Invalid hostel',
+                'status' => false
+            ], 400);
+        }
+
+        if (!$this->isOwnGenderHostel($hostel)) {
+            return $this->response([
+                'message' => 'Select a hostel of your own gender',
                 'status' => false
             ], 400);
         }

@@ -10,6 +10,11 @@ ${basename(__FILE__, '.php')} = function () {
             $outpass = $this->outpassService->getOutpassById($this->data['id']);
 
             if ($outpass instanceof OutpassRequest) {
+                // Wardens may only approve outpasses of students of their own gender.
+                if (!$this->isSameGender($outpass->getStudent()?->getUser())) {
+                    return $this->genderForbidden();
+                }
+
                 $approvedBy = $this->getAttribute('user');
                 $result = $this->adminService->approvePending($outpass, $approvedBy);
 

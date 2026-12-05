@@ -11,6 +11,18 @@ ${basename(__FILE__, '.php')} = function () {
             ], 401);
         }
 
+        $assignment = $this->adminService->getAssignmentById((int)$this->data['assignment_id']);
+        if (!$assignment) {
+            return $this->response([
+                'message' => 'Assignment not found',
+                'status' => false
+            ], 404);
+        }
+
+        if (!$this->isSameGender($assignment->getAssignedTo())) {
+            return $this->genderForbidden();
+        }
+
         $removed = $this->adminService->removeAssignment((int)$this->data['assignment_id']);
 
         if ($removed) {

@@ -95,9 +95,8 @@ class SetupController extends BaseController
                 $wardensByEmail[strtolower($warden->getEmail())] = $warden;
             }
 
-            $primaryAdmin = $superAdmins[0];
             if (!empty($data['hostels'])) {
-                $this->createHostelsWithAssignments($data['hostels'], $primaryAdmin, $wardensByEmail);
+                $this->createHostelsWithAssignments($data['hostels'], $superAdmins, $wardensByEmail);
             }
 
             $this->markSetupComplete();
@@ -162,6 +161,11 @@ class SetupController extends BaseController
             $errors[] = 'Hostel details are invalid.';
         }
 
+        // Gender-based inheritance: wardens need a chief warden of their gender, and
+        // hostels need a warden of the matching gender.
+        $chiefWardenGenders = [];
+        $wardenGendersByEmail = [];
+
         foreach ((is_array($superAdmins) ? $superAdmins : []) as $index => $admin) {
             $label = 'Chief warden ' . ($index + 1);
             if (!is_array($admin)) {
@@ -187,6 +191,8 @@ class SetupController extends BaseController
                 $errors[] = $label . ' gender is required.';
             } elseif (!Gender::isValid($gender)) {
                 $errors[] = $label . ' gender is invalid.';
+            } else {
+                $chiefWardenGenders[$gender] = true;
             }
         }
 
@@ -211,6 +217,13 @@ class SetupController extends BaseController
                 $errors[] = $label . ' gender is required.';
             } elseif (!Gender::isValid($gender)) {
                 $errors[] = $label . ' gender is invalid.';
+            } else {
+                if (!isset($chiefWardenGenders[$gender])) {
+                    $errors[] = $label . ' is ' . $gender . ', but there is no ' . $gender . ' chief warden to manage them.';
+                }
+                if ($email !== '') {
+                    $wardenGendersByEmail[$email] = $gender;
+                }
             }
         }
 
@@ -235,6 +248,12 @@ class SetupController extends BaseController
             }
             if ($assignedWarden === '') {
                 $errors[] = $label . ' must have an assigned warden.';
+            } elseif (!isset($wardenGendersByEmail[strtolower($assignedWarden)])) {
+                $errors[] = $label . ' is assigned to a warden that is not in this setup.';
+            } elseif (HostelType::isValidHostelType($type)
+                && HostelType::from($type)->gender()->value !== $wardenGendersByEmail[strtolower($assignedWarden)]) {
+                $errors[] = $label . ' is a ' . $type . ' hostel, so it needs a '
+                    . HostelType::from($type)->gender()->value . ' warden.';
             }
         }
 
@@ -320,8 +339,18 @@ class SetupController extends BaseController
         return $created;
     }
 
-    private function createHostelsWithAssignments(array $hostels, User $assignedBy, array $wardensByEmail): void
+    /**
+     * @param User[] $superAdmins
+     * @param array<string, User> $wardensByEmail
+     */
+    private function createHostelsWithAssignments(array $hostels, array $superAdmins, array $wardensByEmail): void
     {
+        // The assignment is made by the chief warden of the warden's own gender.
+        $chiefWardenByGender = [];
+        foreach ($superAdmins as $superAdmin) {
+            $chiefWardenByGender[$superAdmin->getGender()->value] ??= $superAdmin;
+        }
+
         foreach ($hostels as $hostelData) {
             $hostel = $this->academicService->createHostel([
                 'hostel_name' => trim((string)($hostelData['name'] ?? '')),
@@ -334,12 +363,13 @@ class SetupController extends BaseController
             }
 
             $assignedEmail = strtolower(trim((string)($hostelData['assigned_warden'] ?? '')));
-            if ($assignedEmail !== '' && isset($wardensByEmail[$assignedEmail])) {
-                $this->adminService->assignWarden(
-                    $wardensByEmail[$assignedEmail],
-                    $assignedBy,
-                    [$hostel->getId()]
-                );
+            $warden = $wardensByEmail[$assignedEmail] ?? null;
+            $assignedBy = $warden ? ($chiefWardenByGender[$warden->getGender()->value] ?? null) : null;
+
+            // Validation already guarantees a same-gender warden and chief warden; this is a safety net
+            // so a mismatch rolls back the whole setup instead of saving a cross-gender assignment.
+            if (!$warden || !$assignedBy || !$this->adminService->assignWarden($warden, $assignedBy, [$hostel->getId()])) {
+                throw new \RuntimeException('Hostel ' . $hostelData['name'] . ' could not be assigned to a warden of the same gender.');
             }
         }
     }

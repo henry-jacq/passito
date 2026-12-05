@@ -5,7 +5,8 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= $title ?? $this->title ?></title>
-    <meta name="robots" content="index, follow">
+    <link rel="icon" type="image/x-icon" href="/assets/brand/passito-icon.png">
+    <meta name="robots" content="noindex, nofollow">
     <meta property="og:image" content="/assets/brand/passito-icon.png">
     <meta property="og:title" content="<?= $this->config->get('app.name') ?> - <?= $this->config->get('app.desc') ?>">
     <meta property="og:site_name" content="<?= $this->config->get('app.name') ?>">
@@ -43,7 +44,7 @@
         }
     </style>
 </head>
-<body class="bg-gray-100 font-display leading-relaxed h-screen w-screen flex items-center justify-center overflow-hidden">
+<body class="min-h-screen bg-gray-100 font-display leading-relaxed">
 
     {{contents}}
 

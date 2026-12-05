@@ -162,8 +162,12 @@ class SetupController extends BaseController
             $errors[] = 'Hostel details are invalid.';
         }
 
-        foreach (($superAdmins ?? []) as $index => $admin) {
+        foreach ((is_array($superAdmins) ? $superAdmins : []) as $index => $admin) {
             $label = 'Chief warden ' . ($index + 1);
+            if (!is_array($admin)) {
+                $errors[] = $label . ' details are invalid.';
+                continue;
+            }
             $name = trim((string)($admin['name'] ?? ''));
             $email = strtolower(trim((string)($admin['email'] ?? '')));
             $phone = trim((string)($admin['phone'] ?? ''));
@@ -179,13 +183,19 @@ class SetupController extends BaseController
             if ($password !== '' && strlen($password) < 8) {
                 $errors[] = $label . ' password must be at least 8 characters.';
             }
-            if ($gender !== '' && !Gender::isValid($gender)) {
+            if ($gender === '') {
+                $errors[] = $label . ' gender is required.';
+            } elseif (!Gender::isValid($gender)) {
                 $errors[] = $label . ' gender is invalid.';
             }
         }
 
-        foreach (($wardens ?? []) as $index => $warden) {
+        foreach ((is_array($wardens) ? $wardens : []) as $index => $warden) {
             $label = 'Warden ' . ($index + 1);
+            if (!is_array($warden)) {
+                $errors[] = $label . ' details are invalid.';
+                continue;
+            }
             $name = trim((string)($warden['name'] ?? ''));
             $email = strtolower(trim((string)($warden['email'] ?? '')));
             $phone = trim((string)($warden['phone'] ?? ''));
@@ -197,13 +207,19 @@ class SetupController extends BaseController
             if ($email !== '' && !filterEmail($email)) {
                 $errors[] = $label . ' email is invalid.';
             }
-            if ($gender !== '' && !Gender::isValid($gender)) {
+            if ($gender === '') {
+                $errors[] = $label . ' gender is required.';
+            } elseif (!Gender::isValid($gender)) {
                 $errors[] = $label . ' gender is invalid.';
             }
         }
 
-        foreach (($hostels ?? []) as $index => $hostel) {
+        foreach ((is_array($hostels) ? $hostels : []) as $index => $hostel) {
             $label = 'Hostel ' . ($index + 1);
+            if (!is_array($hostel)) {
+                $errors[] = $label . ' details are invalid.';
+                continue;
+            }
             $name = trim((string)($hostel['name'] ?? ''));
             $category = trim((string)($hostel['category'] ?? ''));
             $type = (string)($hostel['type'] ?? '');
@@ -212,7 +228,9 @@ class SetupController extends BaseController
             if ($name === '' || $category === '') {
                 $errors[] = $label . ' details are incomplete.';
             }
-            if ($type !== '' && !HostelType::isValidHostelType($type)) {
+            if ($type === '') {
+                $errors[] = $label . ' type is required.';
+            } elseif (!HostelType::isValidHostelType($type)) {
                 $errors[] = $label . ' type is invalid.';
             }
             if ($assignedWarden === '') {

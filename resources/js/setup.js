@@ -1,14 +1,27 @@
 import Ajax from './libs/ajax';
 
 document.addEventListener('DOMContentLoaded', () => {
-    const steps = [1, 2, 3, 4];
-    const setupData = {
-        super_admins: [],
-        institution: {},
-        wardens: [],
-        hostels: [],
+    const STEPS = [1, 2, 3, 4];
+    const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    const ADMIN_FIELDS = { name: 'name', email: 'email', phone: 'phone number', password: 'password', gender: 'gender' };
+    const WARDEN_FIELDS = { name: 'name', email: 'email', phone: 'phone number', gender: 'gender' };
+    const HOSTEL_FIELDS = { name: 'name', category: 'category', type: 'hostel type', assigned_warden: 'assigned warden' };
+    const ROW_TITLES = {
+        'super-admin-row': 'Chief Warden',
+        'warden-row': 'Warden',
+        'hostel-row': 'Hostel',
     };
-    let currentStep = 1;
+
+    const state = {
+        started: false,
+        currentStep: 1,
+        // Highest step the user has legitimately reached; step buttons beyond it stay disabled.
+        maxReachedStep: 1,
+        institutionSkipped: false,
+        wardensSkipped: false,
+        submitting: false,
+    };
 
     const byId = (id) => document.getElementById(id);
     const qsAll = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -23,6 +36,10 @@ document.addEventListener('DOMContentLoaded', () => {
         superAdminList: byId('super-admin-list'),
         wardenList: byId('warden-list'),
         hostelList: byId('hostel-list'),
+        hostelActions: byId('hostel-actions'),
+        hostelNoWardens: byId('hostel-no-wardens'),
+        finishBtn: byId('finish-setup-btn'),
+        skipHostelsBtn: byId('skip-hostels-btn'),
         superAdminTemplate: byId('super-admin-template'),
         wardenTemplate: byId('warden-template'),
         hostelTemplate: byId('hostel-template'),
@@ -31,17 +48,21 @@ document.addEventListener('DOMContentLoaded', () => {
         institutionType: byId('institution-type'),
     };
 
+    /* ------------------------------------------------------------------ */
+    /* Visibility & navigation                                             */
+    /* ------------------------------------------------------------------ */
+
     function showBlock(element) {
-        if (!element) return;
-        element.classList.remove('hidden');
+        if (element) element.classList.remove('hidden');
     }
 
     function hideBlock(element) {
-        if (!element) return;
-        element.classList.add('hidden');
+        if (element) element.classList.add('hidden');
     }
 
     function startSetup() {
+        if (state.started) return;
+        state.started = true;
         hideBlock(dom.welcomeScreen);
         showBlock(dom.setupSteps);
         addSuperAdminRow();
@@ -52,56 +73,134 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function goToStep(step) {
-        const currentEl = byId(`step${currentStep}`);
-        const nextEl = byId(`step${step}`);
+        STEPS.forEach((s) => {
+            const el = byId(`step${s}`);
+            if (el) el.classList.toggle('hidden', s !== step);
+        });
 
-        if (currentEl && currentStep !== step) {
-            hideBlock(currentEl);
+        state.currentStep = step;
+        state.maxReachedStep = Math.max(state.maxReachedStep, step);
+
+        if (step === 4) {
+            prepareHostelStep();
         }
 
-        if (nextEl) {
-            showBlock(nextEl);
-        }
+        updateProgress();
+        hideErrors();
 
-        steps.forEach((s) => {
-            const stepIcon = byId(`step${s}-icon`);
-            if (!stepIcon) return;
-            stepIcon.classList.toggle('bg-blue-600', s <= step);
-            stepIcon.classList.toggle('text-white', s <= step);
-            stepIcon.classList.toggle('bg-gray-300', s > step);
-            stepIcon.classList.toggle('text-gray-600', s > step);
+        // The page scrolls now; bring the top of the card back into view on long forms.
+        if (dom.setupContainer && dom.setupContainer.getBoundingClientRect().top < 0) {
+            dom.setupContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    }
+
+    function updateProgress() {
+        const step = state.currentStep;
+
+        STEPS.forEach((s) => {
+            const icon = byId(`step${s}-icon`);
+            if (!icon) return;
+
+            const isDone = s <= step;
+            const isReachable = s <= state.maxReachedStep;
+
+            icon.disabled = !isReachable || state.submitting;
+            icon.classList.toggle('bg-blue-600', isDone);
+            icon.classList.toggle('text-white', isDone);
+            icon.classList.toggle('bg-blue-100', !isDone && isReachable);
+            icon.classList.toggle('text-blue-700', !isDone && isReachable);
+            icon.classList.toggle('bg-gray-300', !isReachable);
+            icon.classList.toggle('text-gray-600', !isReachable);
+
+            if (s === step) {
+                icon.setAttribute('aria-current', 'step');
+            } else {
+                icon.removeAttribute('aria-current');
+            }
         });
 
         if (dom.progressBar) {
-            dom.progressBar.style.width = `${((step - 1) / (steps.length - 1)) * 100}%`;
+            dom.progressBar.style.width = `${((step - 1) / (STEPS.length - 1)) * 100}%`;
         }
-
-        hideErrors();
-        currentStep = step;
     }
 
     function bindStepNavigation() {
+        const advanceHandlers = {
+            1: submitSuperAdmins,
+            2: submitInstitution,
+            3: submitWardens,
+        };
+
         qsAll('.step-nav').forEach((button) => {
             button.addEventListener('click', () => {
                 const target = Number(button.dataset.step || 1);
-                if (target >= 1 && target <= 4) {
+                if (state.submitting || target === state.currentStep) return;
+                if (target < 1 || target > state.maxReachedStep) return;
+
+                if (target < state.currentStep) {
                     goToStep(target);
+                    return;
                 }
+
+                // Moving forward behaves exactly like pressing "Next" on the current step,
+                // so whatever was typed here is validated rather than silently dropped.
+                const advance = advanceHandlers[state.currentStep];
+                if (advance) advance(target);
             });
         });
     }
 
+    /* ------------------------------------------------------------------ */
+    /* Errors                                                              */
+    /* ------------------------------------------------------------------ */
+
     function showErrors(errors) {
         if (!dom.setupErrors) return;
-        dom.setupErrors.innerHTML = errors.map((err) => `<div>${err}</div>`).join('');
+        dom.setupErrors.replaceChildren(
+            ...errors.map((err) => {
+                const line = document.createElement('div');
+                line.textContent = String(err);
+                return line;
+            })
+        );
         dom.setupErrors.classList.remove('hidden');
+
+        const rect = dom.setupErrors.getBoundingClientRect();
+        if (rect.top < 0 || rect.bottom > window.innerHeight) {
+            dom.setupErrors.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
     }
 
     function hideErrors() {
         if (!dom.setupErrors) return;
         dom.setupErrors.classList.add('hidden');
-        dom.setupErrors.innerHTML = '';
+        dom.setupErrors.replaceChildren();
     }
+
+    // Server messages look like "Chief warden 1 ...", "Setup failed: Warden email already exists: ...".
+    // Map them back to the step the user has to fix.
+    function stepForErrors(errors) {
+        const patterns = [
+            [/^chief warden/i, 1],
+            [/^institution/i, 2],
+            [/^warden/i, 3],
+            [/^hostel/i, 4],
+        ];
+
+        let earliest = null;
+        errors.forEach((err) => {
+            const message = String(err).replace(/^setup failed:\s*/i, '');
+            const match = patterns.find(([pattern]) => pattern.test(message));
+            if (match && (earliest === null || match[1] < earliest)) {
+                earliest = match[1];
+            }
+        });
+        return earliest;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Repeatable rows                                                     */
+    /* ------------------------------------------------------------------ */
 
     function addRow(list, template, rowClass) {
         if (!list || !template) return;
@@ -111,7 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
             attachRemoveHandler(row, list, rowClass);
         }
         list.appendChild(clone);
-        updateRemoveVisibility(list, rowClass);
+        updateRowTitles(list, rowClass);
     }
 
     function addSuperAdminRow() {
@@ -124,7 +223,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function addHostelRow() {
         addRow(dom.hostelList, dom.hostelTemplate, 'hostel-row');
-        refreshWardenSelects();
+        refreshWardenSelects(collectWardens().data);
     }
 
     function attachRemoveHandler(row, list, rowClass) {
@@ -132,139 +231,309 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!removeBtn) return;
         removeBtn.addEventListener('click', () => {
             row.remove();
-            updateRemoveVisibility(list, rowClass);
-            if (rowClass === 'hostel-row') {
-                refreshWardenSelects();
-            }
+            updateRowTitles(list, rowClass);
         });
     }
 
-    function updateRemoveVisibility(list, rowClass) {
+    function updateRowTitles(list, rowClass) {
         const rows = qsAll(`.${rowClass}`, list);
-        const titleMap = {
-            'super-admin-row': 'Chief Warden',
-            'warden-row': 'Warden',
-            'hostel-row': 'Hostel',
-        };
         rows.forEach((row, index) => {
             const removeBtn = row.querySelector('.remove-row');
             if (removeBtn) {
                 removeBtn.style.display = rows.length > 1 ? 'inline-flex' : 'none';
             }
             const title = row.querySelector('h3');
-            if (title && titleMap[rowClass]) {
-                title.textContent = `${titleMap[rowClass]} ${index + 1}`;
+            if (title && ROW_TITLES[rowClass]) {
+                title.textContent = `${ROW_TITLES[rowClass]} ${index + 1}`;
             }
         });
     }
 
-    function collectRows(rowClass, fieldKeys, rawFields = []) {
-        return qsAll(`.${rowClass}`).map((row) => {
-            const data = {};
-            fieldKeys.forEach((key) => {
-                const field = row.querySelector(`[data-field=\"${key}\"]`);
-                if (!field) {
-                    data[key] = '';
-                    return;
-                }
-                data[key] = rawFields.includes(key) ? field.value : field.value.trim();
-            });
-            return data;
+    /* ------------------------------------------------------------------ */
+    /* Collecting & validating                                             */
+    /* ------------------------------------------------------------------ */
+
+    function readRow(row, keys) {
+        const data = {};
+        keys.forEach((key) => {
+            const field = row.querySelector(`[data-field="${key}"]`);
+            const value = field ? String(field.value ?? '') : '';
+            data[key] = key === 'password' ? value : value.trim();
         });
+        return data;
     }
 
-    function submitSuperAdmins() {
-        const admins = collectRows('super-admin-row', ['name', 'email', 'phone', 'password', 'gender'], ['password']).map((admin) => ({
-            ...admin,
-            password: (admin.password ?? '').toString(),
-        }));
+    // Rows keep the number shown in their heading so error messages match what the user sees.
+    // Completely blank rows are ignored: an untouched optional row means "nothing to add".
+    function collectRows(list, rowClass, keys) {
+        return qsAll(`.${rowClass}`, list)
+            .map((row, index) => ({ number: index + 1, data: readRow(row, keys) }))
+            .filter(({ data }) => keys.some((key) => data[key] !== ''));
+    }
 
-        const errors = validateAdmins(admins);
-        if (errors.length > 0) {
-            showErrors(errors);
-            return;
+    function joinWords(words) {
+        if (words.length <= 1) return words.join('');
+        return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+    }
+
+    function missingFieldsError(label, data, fieldLabels) {
+        const missing = Object.keys(fieldLabels).filter((key) => !data[key]).map((key) => fieldLabels[key]);
+        if (!missing.length) return null;
+        return `${label}: ${joinWords(missing)} ${missing.length > 1 ? 'are' : 'is'} required.`;
+    }
+
+    function duplicateEmailErrors(rows, title) {
+        const errors = [];
+        const seen = new Map();
+        rows.forEach(({ number, data }) => {
+            const email = (data.email || '').toLowerCase();
+            if (!email) return;
+            if (seen.has(email)) {
+                errors.push(`${title} ${number}: email ${data.email} is already used by ${title} ${seen.get(email)}.`);
+            } else {
+                seen.set(email, number);
+            }
+        });
+        return errors;
+    }
+
+    function collectAdmins() {
+        const rows = collectRows(dom.superAdminList, 'super-admin-row', Object.keys(ADMIN_FIELDS));
+        const errors = [];
+
+        if (!rows.length) {
+            errors.push('Add at least one chief warden.');
         }
 
-        setupData.super_admins = admins;
-        goToStep(2);
+        rows.forEach(({ number, data }) => {
+            const label = `Chief Warden ${number}`;
+            const missing = missingFieldsError(label, data, ADMIN_FIELDS);
+            if (missing) errors.push(missing);
+            if (data.email && !EMAIL_PATTERN.test(data.email)) {
+                errors.push(`${label}: email address is not valid.`);
+            }
+            if (data.password && data.password.length < 8) {
+                errors.push(`${label}: password must be at least 8 characters.`);
+            }
+        });
+
+        errors.push(...duplicateEmailErrors(rows, 'Chief Warden'));
+
+        return { data: rows.map(({ data }) => data), errors };
     }
 
-    function submitInstitution() {
-        const institution = {
+    function collectInstitution() {
+        const data = {
             name: dom.institutionName ? dom.institutionName.value.trim() : '',
             address: dom.institutionAddress ? dom.institutionAddress.value.trim() : '',
             type: dom.institutionType ? dom.institutionType.value : '',
         };
 
-        const errors = [];
-        if (!institution.name || !institution.address) {
-            errors.push('Institution name and address are required.');
-        }
-        if (!institution.type) {
-            errors.push('Institution type is required.');
+        // Skipped, or left blank: the institution is simply not created.
+        if (state.institutionSkipped || (!data.name && !data.address)) {
+            return { data: null, errors: [] };
         }
 
-        if (errors.length > 0) {
+        const errors = [];
+        if (!data.name || !data.address) {
+            errors.push('Institution name and address are both required (or skip this step).');
+        }
+        if (!data.type) {
+            errors.push('Institution type is required.');
+        }
+        return { data, errors };
+    }
+
+    function collectWardens(adminEmails = null) {
+        if (state.wardensSkipped) {
+            return { data: [], errors: [] };
+        }
+
+        const rows = collectRows(dom.wardenList, 'warden-row', Object.keys(WARDEN_FIELDS));
+        const errors = [];
+        const chiefEmails = new Set((adminEmails ?? collectAdmins().data.map((a) => a.email)).map((e) => e.toLowerCase()));
+
+        rows.forEach(({ number, data }) => {
+            const label = `Warden ${number}`;
+            const missing = missingFieldsError(label, data, WARDEN_FIELDS);
+            if (missing) errors.push(missing);
+            if (data.email && !EMAIL_PATTERN.test(data.email)) {
+                errors.push(`${label}: email address is not valid.`);
+            }
+            if (data.email && chiefEmails.has(data.email.toLowerCase())) {
+                errors.push(`${label}: email ${data.email} is already used by a chief warden.`);
+            }
+        });
+
+        errors.push(...duplicateEmailErrors(rows, 'Warden'));
+
+        return { data: rows.map(({ data }) => data), errors };
+    }
+
+    function collectHostels(wardens) {
+        // Without wardens no hostel can be assigned, so step 4 is finished without hostels.
+        if (!wardens.length) {
+            return { data: [], errors: [] };
+        }
+
+        const rows = collectRows(dom.hostelList, 'hostel-row', Object.keys(HOSTEL_FIELDS));
+        const errors = [];
+        const wardenEmails = new Set(wardens.map((w) => w.email.toLowerCase()));
+        const seenNames = new Map();
+
+        rows.forEach(({ number, data }) => {
+            const label = `Hostel ${number}`;
+            const missing = missingFieldsError(label, data, HOSTEL_FIELDS);
+            if (missing) errors.push(missing);
+            if (data.assigned_warden && !wardenEmails.has(data.assigned_warden.toLowerCase())) {
+                errors.push(`${label}: the assigned warden no longer exists. Please choose another.`);
+            }
+
+            const nameKey = data.name.toLowerCase();
+            if (nameKey) {
+                if (seenNames.has(nameKey)) {
+                    errors.push(`${label}: name "${data.name}" is already used by Hostel ${seenNames.get(nameKey)}.`);
+                } else {
+                    seenNames.set(nameKey, number);
+                }
+            }
+        });
+
+        return { data: rows.map(({ data }) => data), errors };
+    }
+
+    // Re-validates every step from what is currently in the form, so edits made after
+    // going back (or after jumping between steps) are never lost or sent unvalidated.
+    function validateAll({ skipHostels = false } = {}) {
+        const admins = collectAdmins();
+        if (admins.errors.length) return { step: 1, errors: admins.errors };
+
+        const institution = collectInstitution();
+        if (institution.errors.length) return { step: 2, errors: institution.errors };
+
+        const wardens = collectWardens(admins.data.map((a) => a.email));
+        if (wardens.errors.length) return { step: 3, errors: wardens.errors };
+
+        const hostels = skipHostels ? { data: [], errors: [] } : collectHostels(wardens.data);
+        if (hostels.errors.length) return { step: 4, errors: hostels.errors };
+
+        return {
+            payload: {
+                super_admins: admins.data,
+                institution: institution.data,
+                wardens: wardens.data,
+                hostels: hostels.data,
+            },
+        };
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Step actions                                                        */
+    /* ------------------------------------------------------------------ */
+
+    function proceed(errors, target) {
+        if (errors.length) {
             showErrors(errors);
             return;
         }
+        goToStep(target);
+    }
 
-        setupData.institution = institution;
-        goToStep(3);
+    function submitSuperAdmins(target = 2) {
+        proceed(collectAdmins().errors, target);
+    }
+
+    function submitInstitution(target = 3) {
+        state.institutionSkipped = false;
+        proceed(collectInstitution().errors, target);
     }
 
     function skipInstitution() {
-        setupData.institution = null;
+        state.institutionSkipped = true;
         goToStep(3);
     }
 
-    function submitWardens() {
-        const wardens = collectRows('warden-row', ['name', 'email', 'phone', 'gender']);
-
-        const errors = validateWardens(wardens);
-        if (errors.length > 0) {
-            showErrors(errors);
-            return;
-        }
-
-        setupData.wardens = wardens;
-        refreshWardenSelects();
-        goToStep(4);
+    function submitWardens(target = 4) {
+        state.wardensSkipped = false;
+        proceed(collectWardens().errors, target);
     }
 
     function skipWardens() {
-        setupData.wardens = [];
-        refreshWardenSelects();
+        state.wardensSkipped = true;
         goToStep(4);
     }
 
+    function goToWardens() {
+        state.wardensSkipped = false;
+        goToStep(3);
+    }
+
+    function prepareHostelStep() {
+        const wardens = collectWardens().data;
+        refreshWardenSelects(wardens);
+
+        const noWardens = wardens.length === 0;
+        dom.hostelNoWardens?.classList.toggle('hidden', !noWardens);
+        dom.hostelList?.classList.toggle('hidden', noWardens);
+        dom.hostelActions?.classList.toggle('hidden', noWardens);
+    }
+
     function finishSetup() {
-        const hostels = collectRows('hostel-row', ['name', 'category', 'type', 'assigned_warden']);
-
-        const errors = validateHostels(hostels);
-        if (errors.length > 0) {
-            showErrors(errors);
-            return;
-        }
-
-        setupData.hostels = hostels;
-        submitSetup();
+        submitWith({ skipHostels: false });
     }
 
     function skipHostels() {
-        setupData.hostels = [];
-        submitSetup();
+        submitWith({ skipHostels: true });
     }
 
-    async function submitSetup() {
+    function submitWith(options) {
+        if (state.submitting) return;
+
+        const result = validateAll(options);
+        if (result.errors) {
+            if (result.step !== state.currentStep) {
+                goToStep(result.step);
+            }
+            showErrors(result.errors);
+            return;
+        }
+
+        submitSetup(result.payload);
+    }
+
+    function setSubmitting(isSubmitting) {
+        state.submitting = isSubmitting;
+
+        if (dom.finishBtn) {
+            dom.finishBtn.disabled = isSubmitting;
+            dom.finishBtn.setAttribute('aria-busy', String(isSubmitting));
+            dom.finishBtn.querySelector('[data-spinner]')?.classList.toggle('hidden', !isSubmitting);
+            const label = dom.finishBtn.querySelector('[data-label]');
+            if (label) label.textContent = isSubmitting ? 'Finishing…' : 'Finish Setup';
+        }
+        if (dom.skipHostelsBtn) {
+            dom.skipHostelsBtn.disabled = isSubmitting;
+        }
+        updateProgress();
+    }
+
+    async function submitSetup(payload) {
         hideErrors();
+        setSubmitting(true);
 
         try {
-            const response = await Ajax.post('/setup/update', setupData);
-            const result = response.data;
+            const response = await Ajax.post('/setup/update', payload);
+            const result = response.data && typeof response.data === 'object' ? response.data : {};
 
             if (!response.ok || !result.status) {
-                const errors = result.errors || [result.message || 'Setup failed.'];
+                const errors = Array.isArray(result.errors) && result.errors.length
+                    ? result.errors
+                    : [result.message || `Setup failed (HTTP ${response.status}). Please try again.`];
+
+                const step = stepForErrors(errors);
+                if (step && step !== state.currentStep) {
+                    goToStep(step);
+                }
                 showErrors(errors);
                 return;
             }
@@ -273,85 +542,44 @@ document.addEventListener('DOMContentLoaded', () => {
             showBlock(dom.setupComplete);
             setCompleteLayout();
         } catch (error) {
-            showErrors(['An unexpected error occurred. Please try again.']);
+            showErrors(['An unexpected error occurred. Please check your connection and try again.']);
+        } finally {
+            setSubmitting(false);
         }
     }
 
     function setCompleteLayout() {
         if (!dom.setupContainer) return;
-        dom.setupContainer.classList.remove('p-10', 'md:p-16');
-        dom.setupContainer.classList.add('p-0', 'md:p-0', 'overflow-hidden');
+        dom.setupContainer.classList.remove('p-6', 'sm:p-10', 'md:p-16');
+        dom.setupContainer.classList.add('p-0', 'overflow-hidden');
     }
 
-    function refreshWardenSelects() {
-        const selects = qsAll('.warden-select');
-        selects.forEach((select) => {
+    function refreshWardenSelects(wardens) {
+        const available = wardens.filter((w) => w.email);
+
+        qsAll('.warden-select').forEach((select) => {
             const current = select.value;
-            select.innerHTML = '<option value=\"\" disabled selected>Assign Warden</option>';
-            setupData.wardens.forEach((warden) => {
+
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.disabled = true;
+            placeholder.textContent = available.length ? 'Assign warden' : 'No wardens added';
+
+            const options = available.map((warden) => {
                 const option = document.createElement('option');
                 option.value = warden.email;
-                option.textContent = `${warden.name} (${warden.email})`;
-                select.appendChild(option);
+                option.textContent = warden.name ? `${warden.name} (${warden.email})` : warden.email;
+                return option;
             });
-            if (current) {
+
+            select.replaceChildren(placeholder, ...options);
+
+            if (current && available.some((w) => w.email === current)) {
                 select.value = current;
+            } else {
+                placeholder.selected = true;
             }
         });
-    }
-
-    function validateAdmins(admins) {
-        const errors = [];
-        if (!admins.length) {
-            errors.push('At least one chief warden is required.');
-        }
-        admins.forEach((admin, index) => {
-            const label = `Chief Warden ${index + 1}`;
-            if (!admin.name || !admin.email || !admin.phone || !admin.password) {
-                errors.push(`${label} details are incomplete.`);
-            }
-            if (!admin.gender) {
-                errors.push(`${label} gender is required.`);
-            }
-            if (admin.password && admin.password.length < 8) {
-                errors.push(`${label} password must be at least 8 characters.`);
-            }
-        });
-        return errors;
-    }
-
-    function validateWardens(wardens) {
-        const errors = [];
-        if (!wardens.length) {
-            return errors;
-        }
-        wardens.forEach((warden, index) => {
-            const label = `Warden ${index + 1}`;
-            if (!warden.name || !warden.email || !warden.phone) {
-                errors.push(`${label} details are incomplete.`);
-            }
-            if (!warden.gender) {
-                errors.push(`${label} gender is required.`);
-            }
-        });
-        return errors;
-    }
-
-    function validateHostels(hostels) {
-        const errors = [];
-        if (!hostels.length) {
-            return errors;
-        }
-        hostels.forEach((hostel, index) => {
-            const label = `Hostel ${index + 1}`;
-            if (!hostel.name || !hostel.category || !hostel.type) {
-                errors.push(`${label} details are incomplete.`);
-            }
-            if (!hostel.assigned_warden) {
-                errors.push(`${label} must have an assigned warden.`);
-            }
-        });
-        return errors;
     }
 
     window.startSetup = startSetup;
@@ -361,9 +589,10 @@ document.addEventListener('DOMContentLoaded', () => {
     window.skipInstitution = skipInstitution;
     window.skipWardens = skipWardens;
     window.skipHostels = skipHostels;
-    window.submitSuperAdmins = submitSuperAdmins;
-    window.submitInstitution = submitInstitution;
-    window.submitWardens = submitWardens;
+    window.goToWardens = goToWardens;
+    window.submitSuperAdmins = () => submitSuperAdmins();
+    window.submitInstitution = () => submitInstitution();
+    window.submitWardens = () => submitWardens();
     window.finishSetup = finishSetup;
 
     const complete = dom.setupComplete;

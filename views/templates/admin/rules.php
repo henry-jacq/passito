@@ -55,11 +55,11 @@ use App\Enum\Gender;
                                     <div class="flex items-center space-x-4">
                                         <span>
                                             <strong>Next Email:</strong>
-                                            <?= $setting->getNextSend() ? $setting->getNextSend()->format('M d, Y h:i A') : '—' ?>
+                                            <?= $setting->getNextSend() ? $setting->getNextSend()->format('M d, Y h:i A') : 'N/A' ?>
                                         </span>
                                         <span>
                                             <strong>Last Sent:</strong>
-                                            <?= $setting->getLastSent() ? $setting->getLastSent()->format('M d, Y h:i A') : '—' ?>
+                                            <?= $setting->getLastSent() ? $setting->getLastSent()->format('M d, Y h:i A') : 'N/A' ?>
                                         </span>
                                     </div>
                                 </div>

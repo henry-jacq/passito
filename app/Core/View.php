@@ -191,7 +191,10 @@ class View
         // Get the layout config
         $layoutConfig = $this->config->get('view.layouts');
 
-        if (is_array($layoutConfig[$role])) {
+        if (dirname($view) === 'setup' && isset($layoutConfig['setup'])) {
+            // The setup wizard runs before any account exists, so its layout can't depend on the visitor's role.
+            $this->baseViewName = $layoutConfig['setup'];
+        } elseif (is_array($layoutConfig[$role])) {
             $this->baseViewName = $layoutConfig[$role][dirname($view)] ?? $layoutConfig[UserRole::USER->value];
         } else {
             $this->baseViewName = $layoutConfig[$role] ?? $layoutConfig[UserRole::USER->value];

@@ -108,7 +108,7 @@ class JobWorkerCommand extends Command
             $row = $stmt->fetchAssociative();
 
             if (!$row) {
-                // nothing to pick — commit and return null
+                // nothing to pick: commit and return null
                 $conn->commit();
                 return null;
             }

@@ -117,8 +117,8 @@ return [
             UserRole::VERIFIER->value => 'verifier.php',
             UserRole::SUPER_ADMIN->value => [
                 'admin' => 'admin.php',
-                'setup' => 'setup.php'
             ],
+            'setup' => 'setup.php',
             'auth' => 'user.php',
             'error' => 'error.php'
         ],

@@ -4,7 +4,7 @@ $hasData = (bool) ($has_data ?? false);
 $appName = trim((string) ($app_name ?? 'Passito'));
 $title = (string) ($report?->getReportKey()?->label() ?? 'Scheduled Report');
 $description = (string) ($report?->getReportKey()?->description() ?? 'Here is the scheduled report summary for your institution(s).');
-$scheduledFor = ($scheduled_for instanceof \DateTimeInterface) ? $scheduled_for->format('d M Y, h:i A') : '—';
+$scheduledFor = ($scheduled_for instanceof \DateTimeInterface) ? $scheduled_for->format('d M Y, h:i A') : 'N/A';
 $generatedAt = ($generated_at instanceof \DateTimeInterface) ? $generated_at->format('d M Y, h:i A') : date('d M Y, h:i A');
 ?>
 <!DOCTYPE html>

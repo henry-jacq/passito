@@ -243,7 +243,7 @@ if [[ $INSTALL_SYSTEM_DEPS -eq 1 ]]; then
   sudo apt update
   sudo apt install -y \
     php php-mysql libapache2-mod-php php-xml php-mbstring php-gd php-curl \
-    php-zip php-intl php-pcntl composer npm nodejs mysql-server adminer openssl
+    php-zip php-intl composer npm nodejs mysql-server adminer openssl
 fi
 
 if [[ $ENABLE_APACHE_MODULES -eq 1 ]]; then

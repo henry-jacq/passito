@@ -104,8 +104,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (destination) destination.textContent = data?.destination ? `Destination: ${data.destination}` : '';
         if (checkoutStatus) checkoutStatus.textContent = data?.checkout_time || 'Pending';
         if (checkinStatus) checkinStatus.textContent = data?.checkin_time || 'Pending';
-        if (depart) depart.textContent = `${data?.depart_date || '—'} ${data?.depart_time || ''}`.trim();
-        if (ret) ret.textContent = `${data?.return_date || '—'} ${data?.return_time || ''}`.trim();
+        if (depart) depart.textContent = `${data?.depart_date || 'N/A'} ${data?.depart_time || ''}`.trim();
+        if (ret) ret.textContent = `${data?.return_date || 'N/A'} ${data?.return_time || ''}`.trim();
 
         const statusVariant = (() => {
             switch (data?.status_color) {
